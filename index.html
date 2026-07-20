@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Math Game - เกมบวกลบคูณหาร</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial,sans-serif;
+}
+
+body{
+    background:linear-gradient(135deg,#4facfe,#00f2fe);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+
+.container{
+    width:380px;
+    background:#fff;
+    border-radius:15px;
+    padding:25px;
+    text-align:center;
+    box-shadow:0 0 20px rgba(0,0,0,.3);
+}
+
+h1{
+    color:#2196F3;
+    margin-bottom:20px;
+}
+
+.info{
+    display:flex;
+    justify-content:space-between;
+    margin-bottom:20px;
+    font-size:18px;
+    font-weight:bold;
+}
+
+/* เพิ่มแอนิเมชันเวลากะพริบตอนใกล้หมดเวลา */
+#time {
+    transition: color 0.3s ease;
+}
+.time-warning {
+    color: red !important;
+    animation: blink 0.5s infinite alternate;
+}
+@keyframes blink {
+    from { opacity: 1; }
+    to { opacity: 0.4; }
+}
+
+#question{
+    font-size:32px;
+    margin:20px 0;
+    color:#333;
+}
+
+input{
+    width:100%;
+    padding:12px;
+    font-size:22px;
+    text-align:center;
+    border:2px solid #2196F3;
+    border-radius:8px;
+    outline:none;
+}
+
+button{
+    width:100%;
+    padding:12px;
+    margin-top:15px;
+    font-size:18px;
+    border:none;
+    border-radius:8px;
+    background:#2196F3;
+    color:white;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#1976D2;
+}
+
+#message{
+    margin-top:15px;
+    font-size:22px;
+    font-weight:bold;
+}
+
+.correct{
+    color:green;
+}
+
+.wrong{
+    color:red;
+}
+
+.result{
+    margin-top:20px;
+    font-size:18px;
+}
+
+select{
+    padding:10px;
+    width:100%;
+    margin-bottom:15px;
+    font-size:16px;
+}
+</style>
+
+</head>
+<body>
+
+<div class="container">
+
+<h1> Math Game</h1>
+
+<select id="mode">
+<option value="all">สุ่มทั้งหมด</option>
+<option value="+">บวก</option>
+<option value="-">ลบ</option>
+<option value="*">คูณ</option>
+<option value="/">หาร</option>
+</select>
+
+<div class="info">
+<div>คะแนน : <span id="score">0</span></div>
+<div>เวลา : <span id="time">60</span></div>
+</div>
+
+<div id="question">0 + 0</div>
+
+<input type="number" id="answer" placeholder="ใส่คำตอบ">
+
+<button onclick="checkAnswer()">ตรวจคำตอบ</button>
+
+<div id="message"></div>
+
+<div class="result">
+ถูก : <span id="correct">0</span><br>
+ผิด : <span id="wrong">0</span>
+</div>
+
+<button onclick="restartGame()">เล่นใหม่</button>
+
+</div>
+
+<script>
+
+let num1,num2;
+let answer;
+
+let score=0;
+let correct=0;
+let wrong=0;
+let time=60;
+
+const scoreText=document.getElementById("score");
+const correctText=document.getElementById("correct");
+const wrongText=document.getElementById("wrong");
+const question=document.getElementById("question");
+const input=document.getElementById("answer");
+const message=document.getElementById("message");
+const timer=document.getElementById("time");
+const mode=document.getElementById("mode");
+
+// --- ระบบเสียงจำลองโดยใช้ Web Audio API (ไม่ต้องพึ่งพาไฟล์เสียงจากข้างนอก) ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playSound(type) {
+    // ป้องกันกรณีเว็บบล็อกการเล่นเสียงก่อนมีการตอบสนองจากผู้ใช้
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+   
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === 'correct') {
+        // เสียงตอบถูก: เสียงสั้น 2 โน้ต (บี๊บ-ปี๊บ!)
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+        osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); // E5
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.25);
+    } else if (type === 'wrong') {
+        // เสียงตอบผิด: เสียงทุ้มและสั่นเลียนแบบความผิดพลาด
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+        osc.frequency.linearRampToValueAtTime(80, audioCtx.currentTime + 0.3);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.3);
+    } else if (type === 'warning') {
+        // เสียงติ๊กเตือนเวลากระชั้นชิด
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1000, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.08);
+    } else if (type === 'gameover') {
+        // เสียงหมดเวลา
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+        osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.8);
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.8);
+    }
+}
+
+function generateQuestion(){
+
+    num1=Math.floor(Math.random()*20)+1;
+    num2=Math.floor(Math.random()*20)+1;
+
+    let op=mode.value;
+
+    if(op=="all"){
+        const ops=["+","-","*","/"];
+        op=ops[Math.floor(Math.random()*4)];
+    }
+
+    switch(op){
+
+        case "+":
+            answer=num1+num2;
+            break;
+
+        case "-":
+            if(num2>num1){
+                [num1,num2]=[num2,num1];
+            }
+            answer=num1-num2;
+            break;
+
+        case "*":
+            answer=num1*num2;
+            break;
+
+        case "/":
+            answer=num1;
+            let result=num1*num2;
+            question.innerHTML=result+" ÷ "+num2;
+            return;
+    }
+
+    question.innerHTML=num1+" "+op+" "+num2;
+
+}
+
+function checkAnswer(){
+
+    if(time<=0) return;
+
+    let user=Number(input.value);
+
+    if(user===answer){
+
+        score+=10;
+        correct++;
+
+        message.innerHTML=" ถูกต้อง";
+        message.className="correct";
+        playSound('correct'); // เล่นเสียงตอบถูก
+
+    }else{
+
+        wrong++;
+
+        message.innerHTML=" ผิด (ตอบ "+answer+")";
+        message.className="wrong";
+        playSound('wrong'); // เล่นเสียงตอบผิด
+
+    }
+
+    scoreText.innerHTML=score;
+    correctText.innerHTML=correct;
+    wrongText.innerHTML=wrong;
+
+    input.value="";
+    generateQuestion();
+
+}
+
+input.addEventListener("keypress",function(e){
+    if(e.key==="Enter"){
+        checkAnswer();
+    }
+});
+
+// ย้ายตรรกะการคุมวินาทีมาเป็นฟังก์ชันแยก เพื่อเรียกใช้ซ้ำได้ง่ายขึ้น
+function updateTimer() {
+    time--;
+    timer.innerHTML = time;
+
+    // ระบบแจ้งเตือน 10 วินาทีสุดท้าย
+    if (time <= 10 && time > 0) {
+        timer.classList.add("time-warning"); // เปลี่ยนฟอนต์เวลาเป็นสีแดงและกะพริบ
+        playSound('warning'); // เล่นเสียงเตือน ติ๊ก ๆ ทุกวินาที
+    }
+
+    if(time<=0){
+
+        clearInterval(countdown);
+        timer.classList.remove("time-warning");
+        question.innerHTML=" หมดเวลา";
+        message.innerHTML="คะแนนรวม "+score+" คะแนน";
+        message.className="correct";
+        playSound('gameover'); // เล่นเสียงหมดเวลา
+
+    }
+}
+
+let countdown=setInterval(updateTimer,1000);
+
+function restartGame(){
+
+    score=0;
+    correct=0;
+    wrong=0;
+    time=60;
+
+    scoreText.innerHTML=0;
+    correctText.innerHTML=0;
+    wrongText.innerHTML=0;
+    timer.innerHTML=60;
+    timer.classList.remove("time-warning"); // ลบคลาสเตือนภัยออกเมื่อเริ่มใหม่
+
+    message.innerHTML="";
+    input.value="";
+
+    clearInterval(countdown);
+    countdown=setInterval(updateTimer,1000);
+
+    generateQuestion();
+
+}
+
+generateQuestion();
+
+</script>
+
+</body>
+</html>
